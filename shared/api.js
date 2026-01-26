@@ -105,3 +105,66 @@ async function callLLM(settings, tabData) {
         tabs: group.tabIndices.map(id => tabById.get(id)).filter(Boolean)
     }));
 }
+
+const SINGLE_TAB_SCHEMA = {
+    type: "object",
+    properties: {
+        groupName: { type: "string", description: "Existierende Gruppenname oder neuer Name" }
+    },
+    required: ["groupName"],
+    additionalProperties: false
+};
+
+async function classifySingleTab(settings, tabId, title, hostname, existingGroups) {
+    const apiUrl = settings.apiUrl || 'https://api.openai.com/v1';
+    const model = settings.model || 'gpt-4o-mini';
+
+    const groupsList = existingGroups.map(g => `- "${g}"`).join('\n') || '(Keine Gruppen vorhanden)';
+
+    const SINGLE_TAB_PROMPT = `Du kategorisierst EINEN neuen Tab in existierende Gruppen.
+
+Existierende Gruppen:
+${groupsList}
+
+Neuer Tab:
+ID: ${tabId}: "${title}" (${hostname})
+
+Regeln:
+1. Wenn der Tab gut in eine existierende Gruppe passt → gib diesen exakt zurück
+2. Wenn keine Gruppe passt → erstelle neuen Gruppennamen (max 12 Zeichen, optional Emoji)
+3. Theme > Domain (z.B. YouTube-Tutorial über React → "Dev", nicht "Video")
+4. Gib nur den Gruppennamen zurück`;
+
+    const response = await fetch(`${apiUrl}/chat/completions`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${settings.apiKey}`
+        },
+        body: JSON.stringify({
+            model,
+            messages: [
+                { role: "system", content: SINGLE_TAB_PROMPT },
+                { role: "user", content: `Kategorisiere Tab ${tabId}` }
+            ],
+            response_format: {
+                type: "json_schema",
+                json_schema: { name: "single_tab_group", strict: true, schema: SINGLE_TAB_SCHEMA }
+            },
+            temperature: 0.2
+        })
+    });
+
+    if (!response.ok) {
+        const error = await response.json().catch(() => ({}));
+        throw new Error(error.error?.message || `API Fehler ${response.status}`);
+    }
+
+    const data = await response.json();
+    const content = data.choices?.[0]?.message?.content;
+    if (!content) {
+        throw new Error('Keine Antwort vom Modell');
+    }
+
+    return JSON.parse(content);
+}

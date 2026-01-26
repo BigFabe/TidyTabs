@@ -2,10 +2,42 @@
  * AI Tab Sorter - Background Script
  */
 
+const pendingTabs = new Map();
+let lastApiCall = 0;
+const RATE_LIMIT_MS = 1000;
+
 browser.commands.onCommand.addListener(async (command) => {
     if (command === 'sort-tabs-now') {
         await sortTabsQuick();
     }
+});
+
+browser.tabs.onCreated.addListener(async (tab) => {
+    if (!tab.windowId) return;
+
+    const settings = await browser.storage.local.get(['autoSortNewTabs']);
+    if (!settings.autoSortNewTabs) return;
+
+    if (tab.url && !tab.url.startsWith('about:') && !tab.url.startsWith('moz-extension:')) {
+        await sortSingleTab(tab.id);
+    } else {
+        pendingTabs.set(tab.id, Date.now());
+    }
+});
+
+browser.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
+    if (!pendingTabs.has(tabId)) return;
+
+    if (changeInfo.status === 'complete' && tab.url) {
+        if (!tab.url.startsWith('about:') && !tab.url.startsWith('moz-extension:')) {
+            await sortSingleTab(tabId);
+        }
+        pendingTabs.delete(tabId);
+    }
+});
+
+browser.tabs.onRemoved.addListener((tabId) => {
+    pendingTabs.delete(tabId);
 });
 
 async function sortTabsQuick() {
@@ -88,6 +120,49 @@ async function sortTabsQuick() {
 
     } catch (error) {
         console.error('Sort error:', error);
+    }
+}
+
+async function sortSingleTab(tabId) {
+    try {
+        const now = Date.now();
+        if (now - lastApiCall < RATE_LIMIT_MS) {
+            setTimeout(() => sortSingleTab(tabId), RATE_LIMIT_MS - (now - lastApiCall));
+            return;
+        }
+
+        const settings = await browser.storage.local.get(['apiKey', 'apiUrl', 'model']);
+        if (!settings.apiKey) return;
+
+        const tab = await browser.tabs.get(tabId);
+        if (!tab.url || tab.url.startsWith('about:') || tab.url.startsWith('moz-extension:')) return;
+
+        const [allTabs, allGroups] = await Promise.all([
+            browser.tabs.query({ windowId: tab.windowId }),
+            browser.tabGroups.query({ windowId: tab.windowId })
+        ]);
+
+        const existingGroups = allGroups.map(g => g.title || '').filter(Boolean);
+
+        let hostname = 'unknown';
+        try { hostname = new URL(tab.url).hostname; } catch (e) { }
+
+        lastApiCall = Date.now();
+        const result = await classifySingleTab(settings, tabId, tab.title, hostname, existingGroups);
+
+        if (result.groupName) {
+            const existingGroup = allGroups.find(g => g.title === result.groupName);
+
+            if (existingGroup) {
+                try { await browser.tabs.group({ tabIds: [tabId], groupId: existingGroup.id }); } catch (e) { }
+            } else {
+                const groupId = await browser.tabs.group({ tabIds: [tabId] });
+                try { await browser.tabGroups.update(groupId, { title: result.groupName }); } catch (e) { }
+            }
+        }
+
+    } catch (error) {
+        console.error('Single tab sort error:', error);
     }
 }
 
