@@ -7,16 +7,18 @@ const apiUrlInput = document.getElementById('apiUrl');
 const modelInput = document.getElementById('model');
 const shortcutPopup = document.getElementById('shortcutPopup');
 const shortcutSort = document.getElementById('shortcutSort');
+const autoSortCheckbox = document.getElementById('autoSortNewTabs');
 const saveBtn = document.getElementById('saveBtn');
 const statusEl = document.getElementById('status');
 
 // Load saved settings
 document.addEventListener('DOMContentLoaded', async () => {
     // Load API settings
-    const settings = await browser.storage.local.get(['apiKey', 'apiUrl', 'model']);
+    const settings = await browser.storage.local.get(['apiKey', 'apiUrl', 'model', 'autoSortNewTabs']);
     if (settings.apiKey) apiKeyInput.value = settings.apiKey;
     if (settings.apiUrl) apiUrlInput.value = settings.apiUrl;
     if (settings.model) modelInput.value = settings.model;
+    if (settings.autoSortNewTabs) autoSortCheckbox.checked = true;
 
     // Load current shortcuts
     const commands = await browser.commands.getAll();
@@ -92,7 +94,8 @@ saveBtn.addEventListener('click', async () => {
     await browser.storage.local.set({
         apiKey: apiKeyInput.value.trim(),
         apiUrl: apiUrlInput.value.trim() || 'https://api.openai.com/v1',
-        model: modelInput.value.trim() || 'gpt-4o-mini'
+        model: modelInput.value.trim() || 'gpt-4o-mini',
+        autoSortNewTabs: autoSortCheckbox.checked
     });
     showStatus();
 });
