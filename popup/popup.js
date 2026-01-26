@@ -30,7 +30,7 @@ async function sortTabs() {
         setStatus('loading', 'Analysiere...');
         resultEl.classList.add('hidden');
 
-        const settings = await browser.storage.local.get(['apiKey', 'apiUrl', 'model']);
+        const settings = await browser.storage.local.get(['apiKey', 'apiUrl', 'model', 'systemPrompt', 'singleTabPrompt']);
         if (!settings.apiKey) {
             setStatus('error', 'Kein API-Key');
             return;

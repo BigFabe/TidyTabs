@@ -42,7 +42,7 @@ browser.tabs.onRemoved.addListener((tabId) => {
 
 async function sortTabsQuick() {
     try {
-        const settings = await browser.storage.local.get(['apiKey', 'apiUrl', 'model']);
+        const settings = await browser.storage.local.get(['apiKey', 'apiUrl', 'model', 'systemPrompt', 'singleTabPrompt']);
 
         if (!settings.apiKey) {
             browser.notifications.create({
@@ -131,7 +131,7 @@ async function sortSingleTab(tabId) {
             return;
         }
 
-        const settings = await browser.storage.local.get(['apiKey', 'apiUrl', 'model']);
+        const settings = await browser.storage.local.get(['apiKey', 'apiUrl', 'model', 'systemPrompt', 'singleTabPrompt']);
         if (!settings.apiKey) return;
 
         const tab = await browser.tabs.get(tabId);

@@ -40,6 +40,7 @@ const RESPONSE_SCHEMA = {
 async function callLLM(settings, tabData) {
     const apiUrl = settings.apiUrl || 'https://api.openai.com/v1';
     const model = settings.model || 'gpt-4o-mini';
+    const systemPrompt = settings.systemPrompt || SYSTEM_PROMPT;
 
     const tabList = tabData.map(t => {
         // 1. URL bereinigen (nur Hostname spart Tokens und ist klarer)
@@ -74,7 +75,7 @@ async function callLLM(settings, tabData) {
         body: JSON.stringify({
             model,
             messages: [
-                { role: "system", content: SYSTEM_PROMPT },
+                { role: "system", content: systemPrompt },
                 { role: "user", content: `Kategorisiere:\n${tabList}` }
             ],
             response_format: {
@@ -121,19 +122,25 @@ async function classifySingleTab(settings, tabId, title, hostname, existingGroup
 
     const groupsList = existingGroups.map(g => `- "${g}"`).join('\n') || '(Keine Gruppen vorhanden)';
 
-    const SINGLE_TAB_PROMPT = `Du kategorisierst EINEN neuen Tab in existierende Gruppen.
+    const singleTabPrompt = settings.singleTabPrompt || `Du kategorisierst EINEN neuen Tab in existierende Gruppen.
 
 Existierende Gruppen:
-${groupsList}
+ {groupsList}
 
-Neuer Tab:
-ID: ${tabId}: "${title}" (${hostname})
+ Neuer Tab:
+ ID: {tabId}: "{title}" ({hostname})
 
-Regeln:
+ Regeln:
 1. Wenn der Tab gut in eine existierende Gruppe passt → gib diesen exakt zurück
 2. Wenn keine Gruppe passt → erstelle neuen Gruppennamen (max 12 Zeichen, optional Emoji)
 3. Theme > Domain (z.B. YouTube-Tutorial über React → "Dev", nicht "Video")
 4. Gib nur den Gruppennamen zurück`;
+
+    const formattedPrompt = singleTabPrompt
+        .replace('{groupsList}', groupsList)
+        .replace('{tabId}', tabId)
+        .replace('{title}', title)
+        .replace('{hostname}', hostname);
 
     const response = await fetch(`${apiUrl}/chat/completions`, {
         method: 'POST',
@@ -144,7 +151,7 @@ Regeln:
         body: JSON.stringify({
             model,
             messages: [
-                { role: "system", content: SINGLE_TAB_PROMPT },
+                { role: "system", content: formattedPrompt },
                 { role: "user", content: `Kategorisiere Tab ${tabId}` }
             ],
             response_format: {

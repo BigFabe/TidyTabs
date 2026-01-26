@@ -115,6 +115,17 @@
             background: #444;
         }
 
+        button.secondary {
+            width: auto;
+            padding: 6px 12px;
+            font-size: 11px;
+            background: #2a2a2a;
+        }
+
+        button.secondary:hover {
+            background: #3a3a3a;
+        }
+
         .status {
             text-align: center;
             margin-top: 12px;
@@ -181,6 +192,26 @@
                     Neue Tabs automatisch einsortieren
                 </label>
                 <div class="hint">Wenn aktiviert, werden neue Tabs automatisch in passende Gruppen einsortiert</div>
+            </div>
+        </div>
+
+        <div class="section">
+            <div class="section-title">Prompts</div>
+            
+            <div class="field">
+                <label>Vollständige Tab-Kategorisierung</label>
+                <textarea id="systemPrompt" rows="10" style="width: 100%; padding: 8px; font-size: 12px; background: #252525; border: 1px solid #333; border-radius: 4px; color: #e0e0e0; resize: vertical;"></textarea>
+                <div class="field" style="margin-top: 8px;">
+                    <button id="resetSystemPrompt" class="secondary">Reset</button>
+                </div>
+            </div>
+
+            <div class="field">
+                <label>Einzelne Tabs kategorisieren</label>
+                <textarea id="singleTabPrompt" rows="10" style="width: 100%; padding: 8px; font-size: 12px; background: #252525; border: 1px solid #333; border-radius: 4px; color: #e0e0e0; resize: vertical;"></textarea>
+                <div class="field" style="margin-top: 8px;">
+                    <button id="resetSingleTabPrompt" class="secondary">Reset</button>
+                </div>
             </div>
         </div>
 

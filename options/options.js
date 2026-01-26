@@ -2,23 +2,57 @@
  * AI Tab Sorter - Options Script
  */
 
+const DEFAULT_SYSTEM_PROMPT = `Du bist ein Browser-Tab-Manager. Dein Ziel: Übersichtlichkeit.
+
+Eingabeformat pro Zeile: ID: "TITEL" (DOMAIN) [Opener: #ID] [Aktuelle Gruppe: NAME]
+
+Regeln für die Gruppierung:
+1.  **Cluster-Bildung:** Erstelle 2-6 Gruppen. Fasse Tabs zusammen, die thematisch oder durch den "Opener" (Ursprungstab) verbunden sind.
+2.  **Namensgebung:**
+    -   Maximal 12 Zeichen.
+    -   Optional: Starte mit passendem Emoji (z.B. "🛒 Shopping").
+    -   Bevorzuge existierende Gruppennamen, wenn der Tab dort gut passt.
+3.  **Umgang mit Resten:**
+    -   Vermeide Gruppen mit nur 1 Tab ("Waisen").
+    -   Wenn ein Tab nirgends passt, ordne ihn keiner Gruppe zu (oder einer Gruppe "Sonstiges").
+4.  **Priorität:** Thema/Kontext > Domain. (Bsp: Ein YouTube-Video über React gehört zu "Dev", nicht "Video").`;
+
+const DEFAULT_SINGLE_TAB_PROMPT = `Du kategorisierst EINEN neuen Tab in existierende Gruppen.
+
+Existierende Gruppen:
+{groupsList}
+
+Neuer Tab:
+ID: {tabId}: "{title}" ({hostname})
+
+Regeln:
+1. Wenn der Tab gut in eine existierende Gruppe passt → gib diesen exakt zurück
+2. Wenn keine Gruppe passt → erstelle neuen Gruppennamen (max 12 Zeichen, optional Emoji)
+3. Theme > Domain (z.B. YouTube-Tutorial über React → "Dev", nicht "Video")
+4. Gib nur den Gruppennamen zurück`;
+
 const apiKeyInput = document.getElementById('apiKey');
 const apiUrlInput = document.getElementById('apiUrl');
 const modelInput = document.getElementById('model');
 const shortcutPopup = document.getElementById('shortcutPopup');
 const shortcutSort = document.getElementById('shortcutSort');
 const autoSortCheckbox = document.getElementById('autoSortNewTabs');
+const systemPromptInput = document.getElementById('systemPrompt');
+const singleTabPromptInput = document.getElementById('singleTabPrompt');
 const saveBtn = document.getElementById('saveBtn');
 const statusEl = document.getElementById('status');
+const resetSystemPromptBtn = document.getElementById('resetSystemPrompt');
+const resetSingleTabPromptBtn = document.getElementById('resetSingleTabPrompt');
 
 // Load saved settings
 document.addEventListener('DOMContentLoaded', async () => {
-    // Load API settings
-    const settings = await browser.storage.local.get(['apiKey', 'apiUrl', 'model', 'autoSortNewTabs']);
+    const settings = await browser.storage.local.get(['apiKey', 'apiUrl', 'model', 'autoSortNewTabs', 'systemPrompt', 'singleTabPrompt']);
     if (settings.apiKey) apiKeyInput.value = settings.apiKey;
     if (settings.apiUrl) apiUrlInput.value = settings.apiUrl;
     if (settings.model) modelInput.value = settings.model;
     if (settings.autoSortNewTabs) autoSortCheckbox.checked = true;
+    systemPromptInput.value = settings.systemPrompt || DEFAULT_SYSTEM_PROMPT;
+    singleTabPromptInput.value = settings.singleTabPrompt || DEFAULT_SINGLE_TAB_PROMPT;
 
     // Load current shortcuts
     const commands = await browser.commands.getAll();
@@ -95,9 +129,19 @@ saveBtn.addEventListener('click', async () => {
         apiKey: apiKeyInput.value.trim(),
         apiUrl: apiUrlInput.value.trim() || 'https://api.openai.com/v1',
         model: modelInput.value.trim() || 'gpt-4o-mini',
-        autoSortNewTabs: autoSortCheckbox.checked
+        autoSortNewTabs: autoSortCheckbox.checked,
+        systemPrompt: systemPromptInput.value.trim() || DEFAULT_SYSTEM_PROMPT,
+        singleTabPrompt: singleTabPromptInput.value.trim() || DEFAULT_SINGLE_TAB_PROMPT
     });
     showStatus();
+});
+
+resetSystemPromptBtn.addEventListener('click', () => {
+    systemPromptInput.value = DEFAULT_SYSTEM_PROMPT;
+});
+
+resetSingleTabPromptBtn.addEventListener('click', () => {
+    singleTabPromptInput.value = DEFAULT_SINGLE_TAB_PROMPT;
 });
 
 function showStatus() {

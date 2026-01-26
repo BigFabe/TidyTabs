@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "TidyTabs",
-  "version": "5.0.0",
+  "version": "6.0.0",
   "description": "Sortiere deine Tabs automatisch mit AI - wie bei Arc Browser",
   "author": "Fabi",
   "browser_specific_settings": {
