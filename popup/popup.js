@@ -1,0 +1,154 @@
+/**
+ * AI Tab Sorter - Popup Script
+ */
+
+const sortBtn = document.getElementById('sortBtn');
+const ungroupBtn = document.getElementById('ungroupBtn');
+const statusEl = document.getElementById('status');
+const noApiKeyEl = document.getElementById('noApiKey');
+const resultEl = document.getElementById('result');
+const openSettingsLink = document.getElementById('openSettings');
+
+document.addEventListener('DOMContentLoaded', async () => {
+    const settings = await browser.storage.local.get(['apiKey']);
+    if (!settings.apiKey) {
+        noApiKeyEl.classList.remove('hidden');
+        sortBtn.disabled = true;
+    }
+});
+
+sortBtn.addEventListener('click', () => sortTabs());
+ungroupBtn.addEventListener('click', () => ungroupAllTabs());
+openSettingsLink.addEventListener('click', (e) => {
+    e.preventDefault();
+    browser.runtime.openOptionsPage();
+});
+
+async function sortTabs() {
+    try {
+        sortBtn.disabled = true;
+        setStatus('loading', 'Analysiere...');
+        resultEl.classList.add('hidden');
+
+        const settings = await browser.storage.local.get(['apiKey', 'apiUrl', 'model']);
+        if (!settings.apiKey) {
+            setStatus('error', 'Kein API-Key');
+            return;
+        }
+
+        const tabs = await browser.tabs.query({ currentWindow: true });
+        const sortableTabs = tabs.filter(tab => {
+            if (tab.pinned) return false;
+            if (!tab.url || tab.url.startsWith('about:') || tab.url.startsWith('moz-extension:')) return false;
+            return true;
+        });
+
+        if (sortableTabs.length < 2) {
+            setStatus('error', 'Mindestens 2 Tabs benötigt');
+            return;
+        }
+
+        // Map tab IDs to their index
+        const tabIdMap = new Map();
+        sortableTabs.forEach((tab, index) => {
+            tabIdMap.set(tab.id, index);
+        });
+
+        // Bestehende Gruppen abfragen
+        const groupMap = new Map();
+        try {
+            const groups = await browser.tabGroups.query({ windowId: browser.windows.WINDOW_ID_CURRENT });
+            for (const g of groups) {
+                groupMap.set(g.id, g.title || '');
+            }
+        } catch (e) { }
+
+        const tabData = sortableTabs.map((tab, index) => {
+            let hostname = 'unknown';
+            try { hostname = new URL(tab.url).hostname; } catch (e) { }
+
+            let openerIndex = undefined;
+            if (tab.openerTabId !== undefined && tabIdMap.has(tab.openerTabId)) {
+                openerIndex = tabIdMap.get(tab.openerTabId);
+            }
+
+            const groupName = tab.groupId !== undefined && tab.groupId !== -1 ? groupMap.get(tab.groupId) : undefined;
+            return { index, id: tab.id, title: tab.title || 'Untitled', url: hostname, openerIndex, groupName };
+        });
+
+        setStatus('loading', 'AI kategorisiert...');
+        const groups = await callLLM(settings, tabData);
+
+        setStatus('loading', 'Gruppiere...');
+        await applyTabGroups(sortableTabs, groups);
+
+        setStatus('success', `${groups.length} Gruppen`);
+        showResult(groups);
+
+    } catch (error) {
+        console.error('Sort error:', error);
+        setStatus('error', error.message || 'Fehler');
+    } finally {
+        sortBtn.disabled = false;
+    }
+}
+
+async function ungroupAllTabs() {
+    try {
+        ungroupBtn.disabled = true;
+        setStatus('loading', 'Auflösen...');
+
+        const tabs = await browser.tabs.query({ currentWindow: true });
+        const tabIds = tabs.filter(t => !t.pinned).map(t => t.id);
+
+        await browser.tabs.ungroup(tabIds);
+        setStatus('success', 'Aufgelöst');
+        resultEl.classList.add('hidden');
+
+    } catch (error) {
+        setStatus('error', error.message || 'Fehler');
+    } finally {
+        ungroupBtn.disabled = false;
+    }
+}
+
+async function applyTabGroups(sortableTabs, groups) {
+    const allTabIds = sortableTabs.map(t => t.id);
+    try { await browser.tabs.ungroup(allTabIds); } catch (e) { }
+
+    for (const group of groups) {
+        if (group.tabs.length === 0) continue;
+        const tabIds = group.tabs.map(t => t.id).filter(Boolean);
+        if (tabIds.length === 0) continue;
+
+        try {
+            const groupId = await browser.tabs.group({ tabIds });
+            try { await browser.tabGroups.update(groupId, { title: group.name }); } catch (e) { }
+        } catch (err) {
+            console.error('Group error:', err);
+        }
+    }
+}
+
+function setStatus(type, message) {
+    statusEl.classList.remove('hidden', 'loading', 'success', 'error');
+    statusEl.classList.add(type);
+    statusEl.textContent = message;
+}
+
+function showResult(groups) {
+    resultEl.textContent = '';
+    for (const g of groups) {
+        const div = document.createElement('div');
+        div.className = 'group';
+        const nameSpan = document.createElement('span');
+        nameSpan.className = 'group-name';
+        nameSpan.textContent = g.name;
+        const countSpan = document.createElement('span');
+        countSpan.className = 'group-count';
+        countSpan.textContent = `(${g.tabs.length})`;
+        div.append(nameSpan, countSpan);
+        resultEl.appendChild(div);
+    }
+    resultEl.classList.remove('hidden');
+}

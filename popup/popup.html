@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="de">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI Tab Sorter</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+
+<body>
+  <div class="container">
+    <div class="buttons">
+      <button id="sortBtn">Sortieren</button>
+      <button id="ungroupBtn" class="secondary">Auflösen</button>
+    </div>
+
+    <div id="status" class="status hidden"></div>
+
+    <div id="noApiKey" class="warning hidden">
+      API-Key fehlt
+    </div>
+
+    <div id="result" class="result hidden"></div>
+
+    <div class="footer">
+      <a href="#" id="openSettings">Einstellungen</a>
+    </div>
+  </div>
+
+  <script src="../shared/api.js"></script>
+  <script src="popup.js"></script>
+</body>
+
+</html>

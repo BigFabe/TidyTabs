@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="de">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Tab Sorter - Einstellungen</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: system-ui, -apple-system, sans-serif;
+            font-size: 14px;
+            background: #1c1c1c;
+            color: #e0e0e0;
+            min-height: 100vh;
+            padding: 40px 20px;
+        }
+
+        .container {
+            max-width: 480px;
+            margin: 0 auto;
+        }
+
+        h1 {
+            font-size: 18px;
+            font-weight: 500;
+            margin-bottom: 24px;
+            color: #fff;
+        }
+
+        .section {
+            margin-bottom: 24px;
+        }
+
+        .section-title {
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: #666;
+            margin-bottom: 12px;
+        }
+
+        .field {
+            margin-bottom: 12px;
+        }
+
+        label {
+            display: block;
+            font-size: 13px;
+            color: #999;
+            margin-bottom: 4px;
+        }
+
+        input,
+        select {
+            width: 100%;
+            padding: 8px 10px;
+            font-size: 13px;
+            background: #252525;
+            border: 1px solid #333;
+            border-radius: 4px;
+            color: #e0e0e0;
+        }
+
+        input:focus,
+        select:focus {
+            outline: none;
+            border-color: #555;
+        }
+
+        input::placeholder {
+            color: #555;
+        }
+
+        .hint {
+            font-size: 11px;
+            color: #555;
+            margin-top: 4px;
+        }
+
+        .shortcut-input {
+            font-family: monospace;
+            text-align: center;
+            cursor: pointer;
+        }
+
+        .shortcut-input:focus {
+            background: #2a2a2a;
+        }
+
+        .shortcut-input.recording {
+            border-color: #666;
+            background: #2f2f2f;
+        }
+
+        button {
+            width: 100%;
+            padding: 10px 16px;
+            font-size: 13px;
+            font-weight: 500;
+            color: #fff;
+            background: #333;
+            border: 1px solid #444;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: background 0.15s;
+        }
+
+        button:hover {
+            background: #444;
+        }
+
+        .status {
+            text-align: center;
+            margin-top: 12px;
+            font-size: 12px;
+            color: #6c6;
+            opacity: 0;
+            transition: opacity 0.2s;
+        }
+
+        .status.visible {
+            opacity: 1;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <h1>AI Tab Sorter</h1>
+
+        <div class="section">
+            <div class="section-title">API</div>
+
+            <div class="field">
+                <label>API Key</label>
+                <input type="password" id="apiKey" placeholder="sk-...">
+            </div>
+
+            <div class="field">
+                <label>API URL</label>
+                <input type="url" id="apiUrl" placeholder="https://api.openai.com/v1">
+                <div class="hint">Für Ollama: http://localhost:11434/v1</div>
+            </div>
+
+            <div class="field">
+                <label>Modell</label>
+                <input type="text" id="model" placeholder="gpt-4o-mini">
+            </div>
+        </div>
+
+        <div class="section">
+            <div class="section-title">Tastaturkürzel</div>
+
+            <div class="field">
+                <label>Popup öffnen</label>
+                <input type="text" id="shortcutPopup" class="shortcut-input" readonly
+                    placeholder="Klicken und Kürzel drücken">
+            </div>
+
+            <div class="field">
+                <label>Sofort sortieren</label>
+                <input type="text" id="shortcutSort" class="shortcut-input" readonly
+                    placeholder="Klicken und Kürzel drücken">
+            </div>
+
+            <div class="hint">Klicke auf ein Feld und drücke die gewünschte Tastenkombination</div>
+        </div>
+
+        <button id="saveBtn">Speichern</button>
+        <div class="status" id="status">Gespeichert</div>
+    </div>
+
+    <script src="options.js"></script>
+</body>
+
+</html>
