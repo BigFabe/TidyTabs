@@ -1,10 +1,11 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="en">
 
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AI Tab Sorter - Einstellungen</title>
+    <title>TidyTabs - Settings</title>
+    <link rel="icon" type="image/png" sizes="32x32" href="../icons/icon-32.png">
     <style>
         * {
             margin: 0;
@@ -143,7 +144,7 @@
 
 <body>
     <div class="container">
-        <h1>AI Tab Sorter</h1>
+        <h1>TidyTabs</h1>
 
         <div class="section">
             <div class="section-title">API</div>
@@ -155,51 +156,64 @@
 
             <div class="field">
                 <label>API URL</label>
-                <input type="url" id="apiUrl" placeholder="https://api.openai.com/v1">
-                <div class="hint">Für Ollama: http://localhost:11434/v1</div>
+                <input type="url" id="apiUrl" placeholder="https://openrouter.ai/api/v1">
+                <div class="hint">For Ollama: http://localhost:11434/v1</div>
             </div>
 
             <div class="field">
-                <label>Modell</label>
-                <input type="text" id="model" placeholder="gpt-4o-mini">
+                <label>Model</label>
+                <input type="text" id="model" placeholder="google/gemini-2.5-flash-lite">
+            </div>
+
+            <div class="field">
+                <label>Temperature</label>
+                <input type="number" id="temperature" min="0" max="2" step="0.1" placeholder="0.3">
+                <div class="hint">Lower = more consistent, higher = more creative</div>
             </div>
         </div>
 
         <div class="section">
-            <div class="section-title">Tastaturkürzel</div>
+            <div class="section-title">Keyboard Shortcuts</div>
 
             <div class="field">
-                <label>Popup öffnen</label>
+                <label>Open popup</label>
                 <input type="text" id="shortcutPopup" class="shortcut-input" readonly
-                    placeholder="Klicken und Kürzel drücken">
+                    placeholder="Click and press shortcut">
             </div>
 
             <div class="field">
-                <label>Sofort sortieren</label>
+                <label>Sort now</label>
                 <input type="text" id="shortcutSort" class="shortcut-input" readonly
-                    placeholder="Klicken und Kürzel drücken">
+                    placeholder="Click and press shortcut">
             </div>
 
-            <div class="hint">Klicke auf ein Feld und drücke die gewünschte Tastenkombination</div>
+            <div class="hint">Click a field and press the shortcut you want</div>
+            <div class="hint">Chrome: set the popup shortcut in chrome://extensions/shortcuts</div>
         </div>
 
         <div class="section">
-            <div class="section-title">Automatisierung</div>
+            <div class="section-title">Automation</div>
             
             <div class="field">
                 <label style="display: flex; align-items: center; gap: 8px;">
                     <input type="checkbox" id="autoSortNewTabs" style="width: auto;">
-                    Neue Tabs automatisch einsortieren
+Automatically sort new tabs
                 </label>
-                <div class="hint">Wenn aktiviert, werden neue Tabs automatisch in passende Gruppen einsortiert</div>
+                <div class="hint">When enabled, new tabs are automatically sorted into matching groups</div>
             </div>
         </div>
 
         <div class="section">
             <div class="section-title">Prompts</div>
+
+            <div class="field">
+                <label>Answer language</label>
+                <input type="text" id="answerLanguage" placeholder="English">
+                <div class="hint">Used to replace [[language]] inside the AI prompts</div>
+            </div>
             
             <div class="field">
-                <label>Vollständige Tab-Kategorisierung</label>
+                <label>Full tab categorization</label>
                 <textarea id="systemPrompt" rows="10" style="width: 100%; padding: 8px; font-size: 12px; background: #252525; border: 1px solid #333; border-radius: 4px; color: #e0e0e0; resize: vertical;"></textarea>
                 <div class="field" style="margin-top: 8px;">
                     <button id="resetSystemPrompt" class="secondary">Reset</button>
@@ -207,7 +221,7 @@
             </div>
 
             <div class="field">
-                <label>Einzelne Tabs kategorisieren</label>
+                <label>Categorize single tabs</label>
                 <textarea id="singleTabPrompt" rows="10" style="width: 100%; padding: 8px; font-size: 12px; background: #252525; border: 1px solid #333; border-radius: 4px; color: #e0e0e0; resize: vertical;"></textarea>
                 <div class="field" style="margin-top: 8px;">
                     <button id="resetSingleTabPrompt" class="secondary">Reset</button>
@@ -215,11 +229,11 @@
             </div>
         </div>
 
-        <button id="saveBtn">Speichern</button>
-        <div class="status" id="status">Gespeichert</div>
+        <button id="saveBtn">Save</button>
+        <div class="status" id="status">Saved</div>
     </div>
 
-    <script src="options.js"></script>
+    <script type="module" src="options.js"></script>
 </body>
 
 </html>

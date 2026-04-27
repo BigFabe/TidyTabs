@@ -1,8 +1,8 @@
 {
-  "manifest_version": 2,
+  "manifest_version": 3,
   "name": "TidyTabs",
-  "version": "6.0.0",
-  "description": "Sortiere deine Tabs automatisch mit AI - wie bei Arc Browser",
+  "version": "10.0.0",
+  "description": "Automatically organize your tabs with AI — inspired by Arc Browser",
   "author": "Fabi",
   "browser_specific_settings": {
     "gecko": {
@@ -17,14 +17,16 @@
     "48": "icons/icon-48.png",
     "128": "icons/icon-128.png"
   },
-
   "permissions": [
     "tabs",
     "tabGroups",
     "storage",
     "notifications"
   ],
-  "browser_action": {
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "action": {
     "default_icon": {
       "48": "icons/icon-48.png"
     },
@@ -36,26 +38,23 @@
     "open_in_tab": true
   },
   "commands": {
-    "_execute_browser_action": {
+    "_execute_action": {
       "suggested_key": {
-        "default": "Ctrl+Shift+S",
-        "mac": "Command+Shift+S"
+        "default": "Alt+S",
+        "mac": "Alt+S"
       },
-      "description": "AI Tab Sortierung öffnen"
+      "description": "Open TidyTabs"
     },
     "sort-tabs-now": {
       "suggested_key": {
-        "default": "Ctrl+Shift+G",
-        "mac": "Command+Shift+G"
+        "default": "Ctrl+S",
+        "mac": "Command+S"
       },
-      "description": "Tabs sofort sortieren (ohne Popup)"
+      "description": "Sort tabs now (without opening the popup)"
     }
   },
   "background": {
-    "scripts": [
-      "shared/api.js",
-      "background/background.js"
-    ],
-    "persistent": false
+    "scripts": ["background/background.js"],
+    "type": "module"
   }
 }

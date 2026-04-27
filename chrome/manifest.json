@@ -1,0 +1,51 @@
+{
+  "manifest_version": 3,
+  "name": "TidyTabs",
+  "version": "10.0.0",
+  "description": "Automatically organize your tabs with AI — inspired by Arc Browser",
+  "author": "Fabi",
+  "icons": {
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "permissions": [
+    "tabs",
+    "tabGroups",
+    "storage",
+    "notifications"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "action": {
+    "default_icon": {
+      "48": "icons/icon-48.png"
+    },
+    "default_title": "TidyTabs",
+    "default_popup": "popup/popup.html"
+  },
+  "options_ui": {
+    "page": "options/options.html",
+    "open_in_tab": true
+  },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": {
+        "default": "Alt+S",
+        "mac": "Alt+S"
+      },
+      "description": "Open TidyTabs"
+    },
+    "sort-tabs-now": {
+      "suggested_key": {
+        "default": "Ctrl+S",
+        "mac": "Command+S"
+      },
+      "description": "Sort tabs now (without opening the popup)"
+    }
+  },
+  "background": {
+    "service_worker": "background/background.js",
+    "type": "module"
+  }
+}

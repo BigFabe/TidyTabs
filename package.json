@@ -1,0 +1,11 @@
+{
+  "name": "tidytabs",
+  "version": "10.0.0",
+  "private": true,
+  "scripts": {
+    "clean": "rm -rf dist",
+    "build:firefox": "mkdir -p dist/firefox && cp -r shared popup options background icons dist/firefox/ && cp firefox/manifest.json dist/firefox/manifest.json",
+    "build:chrome": "mkdir -p dist/chrome && cp -r shared popup options background icons dist/chrome/ && cp chrome/manifest.json dist/chrome/manifest.json",
+    "build": "npm run clean && npm run build:firefox && npm run build:chrome"
+  }
+}

@@ -1,35 +1,35 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="en">
 
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>AI Tab Sorter</title>
+  <title>TidyTabs</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="../icons/icon-32.png">
   <link rel="stylesheet" href="popup.css">
 </head>
 
 <body>
   <div class="container">
     <div class="buttons">
-      <button id="sortBtn">Sortieren</button>
-      <button id="ungroupBtn" class="secondary">Auflösen</button>
+      <button id="sortBtn">Sort</button>
+      <button id="ungroupBtn" class="secondary">Ungroup</button>
     </div>
 
     <div id="status" class="status hidden"></div>
 
     <div id="noApiKey" class="warning hidden">
-      API-Key fehlt
+      API key missing
     </div>
 
     <div id="result" class="result hidden"></div>
 
     <div class="footer">
-      <a href="#" id="openSettings">Einstellungen</a>
+      <a href="#" id="openSettings">Settings</a>
     </div>
   </div>
 
-  <script src="../shared/api.js"></script>
-  <script src="popup.js"></script>
+  <script type="module" src="popup.js"></script>
 </body>
 
 </html>

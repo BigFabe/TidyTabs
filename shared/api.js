@@ -2,69 +2,107 @@
  * Shared LLM API functions
  */
 
-const SYSTEM_PROMPT = `Du bist ein Browser-Tab-Manager. Dein Ziel: Übersichtlichkeit.
+const DEFAULT_SYSTEM_PROMPT = `You are a browser tab organizer. Your goal: clarity.
 
-Eingabeformat pro Zeile: ID: "TITEL" (DOMAIN) [Opener: #ID] [Aktuelle Gruppe: NAME]
+Input format per line: ID: "TITLE" (DOMAIN) [Opener: #ID] [Current group: NAME]
 
-Regeln für die Gruppierung:
-1.  **Cluster-Bildung:** Erstelle 2-6 Gruppen. Fasse Tabs zusammen, die thematisch oder durch den "Opener" (Ursprungstab) verbunden sind.
-2.  **Namensgebung:**
-    -   Maximal 12 Zeichen.
-    -   Optional: Starte mit passendem Emoji (z.B. "🛒 Shopping").
-    -   Bevorzuge existierende Gruppennamen, wenn der Tab dort gut passt.
-3.  **Umgang mit Resten:**
-    -   Vermeide Gruppen mit nur 1 Tab ("Waisen").
-    -   Wenn ein Tab nirgends passt, ordne ihn keiner Gruppe zu (oder einer Gruppe "Sonstiges").
-4.  **Priorität:** Thema/Kontext > Domain. (Bsp: Ein YouTube-Video über React gehört zu "Dev", nicht "Video").`;
+Grouping rules:
+1.  **Build clusters:** Create 2-6 groups. Combine tabs that are related by topic or by their "opener" (source tab).
+2.  **Naming:**
+    -   Maximum 12 characters.
+    -   Optional: Start with a fitting emoji (for example "🛒 Shopping").
+    -   Prefer existing group names when a tab fits well there.
+3.  **Handle leftovers:**
+    -   Avoid groups with only 1 tab ("orphans").
+    -   If a tab does not fit anywhere, leave it ungrouped (or put it into a group like "Misc").
+4.  **Priority:** Topic/context > domain. (Example: a YouTube video about React belongs in "Dev", not "Video").
+
+Answer in [[language]].`;
+
+const DEFAULT_SINGLE_TAB_PROMPT = `You categorize ONE new tab into existing groups.
+
+Existing groups:
+{groupsList}
+
+New tab:
+ID: {tabId}: "{title}" ({hostname})
+
+Rules:
+1. If the tab clearly fits an existing group → return that exact group name
+2. If no group fits → create a new group name (max 12 characters, optional emoji)
+3. Topic > domain (for example a YouTube tutorial about React → "Dev", not "Video")
+4. Return only the group name
+5. Answer in [[language]].`;
+
+function applyLanguagePlaceholder(prompt, answerLanguage) {
+    const language = answerLanguage || 'English'
+
+    if (prompt.includes('[[language]]')) {
+        return prompt.replaceAll('[[language]]', language)
+    }
+
+    return `${prompt}\n\nAnswer in ${language}.`
+}
+
+function clampTemperature(value, fallback) {
+    const parsed = Number(value)
+    if (!Number.isFinite(parsed)) return fallback
+    return Math.min(2, Math.max(0, parsed))
+}
+
+const DEFAULT_API_URL = 'https://openrouter.ai/api/v1'
+const DEFAULT_MODEL = 'google/gemini-2.5-flash-lite'
 
 const RESPONSE_SCHEMA = {
-    type: "object",
+    type: 'object',
     properties: {
         groups: {
-            type: "array",
+            type: 'array',
             items: {
-                type: "object",
+                type: 'object',
                 properties: {
-                    name: { type: "string" },
-                    tabIndices: { type: "array", items: { type: "integer" } }
+                    name: { type: 'string' },
+                    tabIndices: { type: 'array', items: { type: 'integer' } }
                 },
-                required: ["name", "tabIndices"],
+                required: ['name', 'tabIndices'],
                 additionalProperties: false
             }
         }
     },
-    required: ["groups"],
+    required: ['groups'],
     additionalProperties: false
-};
+}
 
 async function callLLM(settings, tabData) {
-    const apiUrl = settings.apiUrl || 'https://api.openai.com/v1';
-    const model = settings.model || 'gpt-4o-mini';
-    const systemPrompt = settings.systemPrompt || SYSTEM_PROMPT;
+    const apiUrl = settings.apiUrl || DEFAULT_API_URL
+    const model = settings.model || DEFAULT_MODEL
+    const temperature = clampTemperature(settings.temperature, 0.3)
+    const answerLanguage = settings.answerLanguage || 'English'
+    const systemPrompt = applyLanguagePlaceholder(settings.systemPrompt || DEFAULT_SYSTEM_PROMPT, answerLanguage)
 
     const tabList = tabData.map(t => {
-        // 1. URL bereinigen (nur Hostname spart Tokens und ist klarer)
-        let domain = t.url;
+        // 1. Clean URL (hostname only saves tokens and is clearer)
+        let domain = t.url
         try {
-            domain = new URL(t.url).hostname.replace('www.', '');
+            domain = new URL(t.url).hostname.replace('www.', '')
         } catch (e) {
-            // Falls es eine interne URL ist (z.B. chrome://)
+            // If it is an internal URL (for example chrome://)
         }
 
-        // 2. WICHTIG: Nutze t.id statt t.index für Stabilität
-        let entry = `${t.id}: "${t.title}" (${domain})`;
+        // 2. IMPORTANT: Use t.id instead of t.index for stability
+        let entry = `${t.id}: "${t.title}" (${domain})`
 
-        // 3. Opener ID nutzen (nicht Index)
-        if (t.openerTabId !== undefined) { 
-            entry += ` [Opener: #${t.openerTabId}]`;
+        // 3. Use opener ID (not index)
+        if (t.openerTabId !== undefined) {
+            entry += ` [Opener: #${t.openerTabId}]`
         }
 
         if (t.groupName) {
-            entry += ` [Gruppe: ${t.groupName}]`;
+            entry += ` [Current group: ${t.groupName}]`
         }
 
-        return entry;
-    }).join('\n');
+        return entry
+    }).join('\n')
 
     const response = await fetch(`${apiUrl}/chat/completions`, {
         method: 'POST',
@@ -75,72 +113,60 @@ async function callLLM(settings, tabData) {
         body: JSON.stringify({
             model,
             messages: [
-                { role: "system", content: systemPrompt },
-                { role: "user", content: `Kategorisiere:\n${tabList}` }
+                { role: 'system', content: systemPrompt },
+                { role: 'user', content: `Categorize:\n${tabList}` }
             ],
             response_format: {
-                type: "json_schema",
-                json_schema: { name: "tab_groups", strict: true, schema: RESPONSE_SCHEMA }
+                type: 'json_schema',
+                json_schema: { name: 'tab_groups', strict: true, schema: RESPONSE_SCHEMA }
             },
-            temperature: 0.3
+            temperature
         })
-    });
+    })
 
     if (!response.ok) {
-        const error = await response.json().catch(() => ({}));
-        throw new Error(error.error?.message || `API Fehler ${response.status}`);
+        const error = await response.json().catch(() => ({}))
+        throw new Error(error.error?.message || `API error ${response.status}`)
     }
 
-    const data = await response.json();
-    const content = data.choices?.[0]?.message?.content;
+    const data = await response.json()
+    const content = data.choices?.[0]?.message?.content
     if (!content) {
-        throw new Error('Keine Antwort vom Modell');
+        throw new Error('No response from model')
     }
-    const parsed = JSON.parse(content);
+    const parsed = JSON.parse(content)
 
-    // Mapping von ID zu Tab erstellen, da das LLM Tab-IDs zurückgibt (nicht Indizes)
-    const tabById = new Map(tabData.map(t => [t.id, t]));
+    // Build ID-to-tab mapping because the LLM returns tab IDs (not indices)
+    const tabById = new Map(tabData.map(t => [t.id, t]))
 
     return parsed.groups.map(group => ({
         name: group.name,
         tabs: group.tabIndices.map(id => tabById.get(id)).filter(Boolean)
-    }));
+    }))
 }
 
 const SINGLE_TAB_SCHEMA = {
-    type: "object",
+    type: 'object',
     properties: {
-        groupName: { type: "string", description: "Existierende Gruppenname oder neuer Name" }
+        groupName: { type: 'string', description: 'Existing group name or new name' }
     },
-    required: ["groupName"],
+    required: ['groupName'],
     additionalProperties: false
-};
+}
 
 async function classifySingleTab(settings, tabId, title, hostname, existingGroups) {
-    const apiUrl = settings.apiUrl || 'https://api.openai.com/v1';
-    const model = settings.model || 'gpt-4o-mini';
+    const apiUrl = settings.apiUrl || DEFAULT_API_URL
+    const model = settings.model || DEFAULT_MODEL
+    const temperature = clampTemperature(settings.temperature, 0.2)
+    const answerLanguage = settings.answerLanguage || 'English'
 
-    const groupsList = existingGroups.map(g => `- "${g}"`).join('\n') || '(Keine Gruppen vorhanden)';
+    const groupsList = existingGroups.map(g => `- "${g}"`).join('\n') || '(No groups yet)'
 
-    const singleTabPrompt = settings.singleTabPrompt || `Du kategorisierst EINEN neuen Tab in existierende Gruppen.
-
-Existierende Gruppen:
- {groupsList}
-
- Neuer Tab:
- ID: {tabId}: "{title}" ({hostname})
-
- Regeln:
-1. Wenn der Tab gut in eine existierende Gruppe passt → gib diesen exakt zurück
-2. Wenn keine Gruppe passt → erstelle neuen Gruppennamen (max 12 Zeichen, optional Emoji)
-3. Theme > Domain (z.B. YouTube-Tutorial über React → "Dev", nicht "Video")
-4. Gib nur den Gruppennamen zurück`;
-
-    const formattedPrompt = singleTabPrompt
+    const formattedPrompt = applyLanguagePlaceholder(settings.singleTabPrompt || DEFAULT_SINGLE_TAB_PROMPT, answerLanguage)
         .replace('{groupsList}', groupsList)
         .replace('{tabId}', tabId)
         .replace('{title}', title)
-        .replace('{hostname}', hostname);
+        .replace('{hostname}', hostname)
 
     const response = await fetch(`${apiUrl}/chat/completions`, {
         method: 'POST',
@@ -151,27 +177,29 @@ Existierende Gruppen:
         body: JSON.stringify({
             model,
             messages: [
-                { role: "system", content: formattedPrompt },
-                { role: "user", content: `Kategorisiere Tab ${tabId}` }
+                { role: 'system', content: formattedPrompt },
+                { role: 'user', content: `Categorize tab ${tabId}` }
             ],
             response_format: {
-                type: "json_schema",
-                json_schema: { name: "single_tab_group", strict: true, schema: SINGLE_TAB_SCHEMA }
+                type: 'json_schema',
+                json_schema: { name: 'single_tab_group', strict: true, schema: SINGLE_TAB_SCHEMA }
             },
-            temperature: 0.2
+            temperature
         })
-    });
+    })
 
     if (!response.ok) {
-        const error = await response.json().catch(() => ({}));
-        throw new Error(error.error?.message || `API Fehler ${response.status}`);
+        const error = await response.json().catch(() => ({}))
+        throw new Error(error.error?.message || `API error ${response.status}`)
     }
 
-    const data = await response.json();
-    const content = data.choices?.[0]?.message?.content;
+    const data = await response.json()
+    const content = data.choices?.[0]?.message?.content
     if (!content) {
-        throw new Error('Keine Antwort vom Modell');
+        throw new Error('No response from model')
     }
 
-    return JSON.parse(content);
+    return JSON.parse(content)
 }
+
+export { callLLM, classifySingleTab }

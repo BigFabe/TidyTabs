@@ -1,64 +1,110 @@
 /**
- * AI Tab Sorter - Background Script
+ * TidyTabs - Background Script
  */
 
-const pendingTabs = new Map();
-let lastApiCall = 0;
+import api from '../shared/browser.js'
+import { callLLM, classifySingleTab } from '../shared/api.js'
+import { isInternalUrl } from '../shared/tab-utils.js'
+
+const sessionStore = api.storage.session || api.storage.local
+const pendingTabsCache = new Map();
+let pendingTabsLoaded = false;
 const RATE_LIMIT_MS = 1000;
 
-browser.commands.onCommand.addListener(async (command) => {
+async function getPendingTabs() {
+    if (!pendingTabsLoaded) {
+        const { pendingTabs = {} } = await sessionStore.get('pendingTabs');
+        for (const [id, ts] of Object.entries(pendingTabs)) {
+            pendingTabsCache.set(Number(id), ts);
+        }
+        pendingTabsLoaded = true;
+    }
+    return pendingTabsCache;
+}
+
+async function savePendingTabs(map) {
+    const data = {};
+    for (const [id, ts] of map.entries()) {
+        data[String(id)] = ts;
+    }
+    await sessionStore.set({ pendingTabs: data });
+}
+
+async function addPendingTab(tabId) {
+    const map = await getPendingTabs();
+    map.set(tabId, Date.now());
+    await savePendingTabs(map);
+}
+
+async function removePendingTab(tabId) {
+    const map = await getPendingTabs();
+    map.delete(tabId);
+    await savePendingTabs(map);
+}
+
+async function getLastApiCall() {
+    const { lastApiCall = 0 } = await sessionStore.get('lastApiCall');
+    return lastApiCall;
+}
+
+async function setLastApiCall(value) {
+    await sessionStore.set({ lastApiCall: value });
+}
+
+api.commands.onCommand.addListener(async (command) => {
     if (command === 'sort-tabs-now') {
         await sortTabsQuick();
     }
 });
 
-browser.tabs.onCreated.addListener(async (tab) => {
+api.tabs.onCreated.addListener(async (tab) => {
     if (!tab.windowId) return;
 
-    const settings = await browser.storage.local.get(['autoSortNewTabs']);
+    const settings = await api.storage.local.get(['autoSortNewTabs']);
     if (!settings.autoSortNewTabs) return;
 
-    if (tab.url && !tab.url.startsWith('about:') && !tab.url.startsWith('moz-extension:')) {
+    if (tab.url && !isInternalUrl(tab.url)) {
         await sortSingleTab(tab.id);
     } else {
-        pendingTabs.set(tab.id, Date.now());
+        await addPendingTab(tab.id);
     }
 });
 
-browser.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
+api.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
+    const pendingTabs = await getPendingTabs();
     if (!pendingTabs.has(tabId)) return;
 
     if (changeInfo.status === 'complete' && tab.url) {
-        if (!tab.url.startsWith('about:') && !tab.url.startsWith('moz-extension:')) {
+        if (!isInternalUrl(tab.url)) {
             await sortSingleTab(tabId);
         }
-        pendingTabs.delete(tabId);
+        await removePendingTab(tabId);
     }
 });
 
-browser.tabs.onRemoved.addListener((tabId) => {
-    pendingTabs.delete(tabId);
+api.tabs.onRemoved.addListener(async (tabId) => {
+    await removePendingTab(tabId);
 });
 
 async function sortTabsQuick() {
     try {
-        const settings = await browser.storage.local.get(['apiKey', 'apiUrl', 'model', 'systemPrompt', 'singleTabPrompt']);
+        const settings = await api.storage.local.get(['apiKey', 'apiUrl', 'model', 'temperature', 'answerLanguage', 'systemPrompt', 'singleTabPrompt']);
 
         if (!settings.apiKey) {
-            browser.notifications.create({
+            api.notifications.create('missing-api-key', {
                 type: 'basic',
-                iconUrl: browser.runtime.getURL('icons/icon-48.png'),
-                title: 'AI Tab Sorter',
-                message: 'API-Key fehlt'
+                iconUrl: api.runtime.getURL('icons/icon-48.png'),
+                title: 'TidyTabs',
+                message: 'API key missing'
             });
-            browser.runtime.openOptionsPage();
+            api.runtime.openOptionsPage();
             return;
         }
 
-        const tabs = await browser.tabs.query({ currentWindow: true });
+        const tabs = await api.tabs.query({ currentWindow: true });
         const sortableTabs = tabs.filter(tab => {
             if (tab.pinned) return false;
-            if (!tab.url || tab.url.startsWith('about:') || tab.url.startsWith('moz-extension:')) return false;
+            if (isInternalUrl(tab.url)) return false;
             return true;
         });
 
@@ -70,10 +116,10 @@ async function sortTabsQuick() {
             tabIdMap.set(tab.id, index);
         });
 
-        // Bestehende Gruppen abfragen
+        // Fetch existing groups
         const groupMap = new Map();
         try {
-            const groups = await browser.tabGroups.query({ windowId: browser.windows.WINDOW_ID_CURRENT });
+            const groups = await api.tabGroups.query({ windowId: api.windows.WINDOW_ID_CURRENT });
             for (const g of groups) {
                 groupMap.set(g.id, g.title || '');
             }
@@ -104,7 +150,7 @@ async function sortTabsQuick() {
 
         // Ungroup first
         const allTabIds = sortableTabs.map(t => t.id);
-        try { await browser.tabs.ungroup(allTabIds); } catch (e) { }
+        try { await api.tabs.ungroup(allTabIds); } catch (e) { }
 
         // Create groups
         for (const group of groups) {
@@ -113,8 +159,8 @@ async function sortTabsQuick() {
             if (tabIds.length === 0) continue;
 
             try {
-                const groupId = await browser.tabs.group({ tabIds });
-                try { await browser.tabGroups.update(groupId, { title: group.name }); } catch (e) { }
+                const groupId = await api.tabs.group({ tabIds });
+                try { await api.tabGroups.update(groupId, { title: group.name }); } catch (e) { }
             } catch (e) { }
         }
 
@@ -126,38 +172,36 @@ async function sortTabsQuick() {
 async function sortSingleTab(tabId) {
     try {
         const now = Date.now();
+        const lastApiCall = await getLastApiCall();
         if (now - lastApiCall < RATE_LIMIT_MS) {
             setTimeout(() => sortSingleTab(tabId), RATE_LIMIT_MS - (now - lastApiCall));
             return;
         }
 
-        const settings = await browser.storage.local.get(['apiKey', 'apiUrl', 'model', 'systemPrompt', 'singleTabPrompt']);
+        const settings = await api.storage.local.get(['apiKey', 'apiUrl', 'model', 'temperature', 'answerLanguage', 'systemPrompt', 'singleTabPrompt']);
         if (!settings.apiKey) return;
 
-        const tab = await browser.tabs.get(tabId);
-        if (!tab.url || tab.url.startsWith('about:') || tab.url.startsWith('moz-extension:')) return;
+        const tab = await api.tabs.get(tabId);
+        if (isInternalUrl(tab.url)) return;
 
-        const [allTabs, allGroups] = await Promise.all([
-            browser.tabs.query({ windowId: tab.windowId }),
-            browser.tabGroups.query({ windowId: tab.windowId })
-        ]);
+        const allGroups = await api.tabGroups.query({ windowId: tab.windowId });
 
         const existingGroups = allGroups.map(g => g.title || '').filter(Boolean);
 
         let hostname = 'unknown';
         try { hostname = new URL(tab.url).hostname; } catch (e) { }
 
-        lastApiCall = Date.now();
+        await setLastApiCall(Date.now());
         const result = await classifySingleTab(settings, tabId, tab.title, hostname, existingGroups);
 
         if (result.groupName) {
             const existingGroup = allGroups.find(g => g.title === result.groupName);
 
             if (existingGroup) {
-                try { await browser.tabs.group({ tabIds: [tabId], groupId: existingGroup.id }); } catch (e) { }
+                try { await api.tabs.group({ tabIds: [tabId], groupId: existingGroup.id }); } catch (e) { }
             } else {
-                const groupId = await browser.tabs.group({ tabIds: [tabId] });
-                try { await browser.tabGroups.update(groupId, { title: result.groupName }); } catch (e) { }
+                const groupId = await api.tabs.group({ tabIds: [tabId] });
+                try { await api.tabGroups.update(groupId, { title: result.groupName }); } catch (e) { }
             }
         }
 
@@ -165,4 +209,3 @@ async function sortSingleTab(tabId) {
         console.error('Single tab sort error:', error);
     }
 }
-

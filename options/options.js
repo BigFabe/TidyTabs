@@ -1,42 +1,52 @@
 /**
- * AI Tab Sorter - Options Script
+ * TidyTabs - Options Script
  */
 
-const DEFAULT_SYSTEM_PROMPT = `Du bist ein Browser-Tab-Manager. Dein Ziel: Übersichtlichkeit.
+import api from '../shared/browser.js'
 
-Eingabeformat pro Zeile: ID: "TITEL" (DOMAIN) [Opener: #ID] [Aktuelle Gruppe: NAME]
+const DEFAULT_SYSTEM_PROMPT = `You are a browser tab organizer. Your goal: clarity.
 
-Regeln für die Gruppierung:
-1.  **Cluster-Bildung:** Erstelle 2-6 Gruppen. Fasse Tabs zusammen, die thematisch oder durch den "Opener" (Ursprungstab) verbunden sind.
-2.  **Namensgebung:**
-    -   Maximal 12 Zeichen.
-    -   Optional: Starte mit passendem Emoji (z.B. "🛒 Shopping").
-    -   Bevorzuge existierende Gruppennamen, wenn der Tab dort gut passt.
-3.  **Umgang mit Resten:**
-    -   Vermeide Gruppen mit nur 1 Tab ("Waisen").
-    -   Wenn ein Tab nirgends passt, ordne ihn keiner Gruppe zu (oder einer Gruppe "Sonstiges").
-4.  **Priorität:** Thema/Kontext > Domain. (Bsp: Ein YouTube-Video über React gehört zu "Dev", nicht "Video").`;
+Input format per line: ID: "TITLE" (DOMAIN) [Opener: #ID] [Current group: NAME]
 
-const DEFAULT_SINGLE_TAB_PROMPT = `Du kategorisierst EINEN neuen Tab in existierende Gruppen.
+Grouping rules:
+1.  **Build clusters:** Create 2-6 groups. Combine tabs that are related by topic or by their "opener" (source tab).
+2.  **Naming:**
+    -   Maximum 12 characters.
+    -   Optional: Start with a fitting emoji (for example "🛒 Shopping").
+    -   Prefer existing group names when a tab fits well there.
+3.  **Handle leftovers:**
+    -   Avoid groups with only 1 tab ("orphans").
+    -   If a tab does not fit anywhere, leave it ungrouped (or put it into a group like "Misc").
+4.  **Priority:** Topic/context > domain. (Example: a YouTube video about React belongs in "Dev", not "Video").
 
-Existierende Gruppen:
+Answer in [[language]].`;
+
+const DEFAULT_SINGLE_TAB_PROMPT = `You categorize ONE new tab into existing groups.
+
+Existing groups:
 {groupsList}
 
-Neuer Tab:
+New tab:
 ID: {tabId}: "{title}" ({hostname})
 
-Regeln:
-1. Wenn der Tab gut in eine existierende Gruppe passt → gib diesen exakt zurück
-2. Wenn keine Gruppe passt → erstelle neuen Gruppennamen (max 12 Zeichen, optional Emoji)
-3. Theme > Domain (z.B. YouTube-Tutorial über React → "Dev", nicht "Video")
-4. Gib nur den Gruppennamen zurück`;
+Rules:
+1. If the tab clearly fits an existing group → return that exact group name
+2. If no group fits → create a new group name (max 12 characters, optional emoji)
+3. Topic > domain (for example a YouTube tutorial about React → "Dev", not "Video")
+4. Return only the group name
+5. Answer in [[language]].`;
+
+const DEFAULT_API_URL = 'https://openrouter.ai/api/v1';
+const DEFAULT_MODEL = 'google/gemini-2.5-flash-lite';
 
 const apiKeyInput = document.getElementById('apiKey');
 const apiUrlInput = document.getElementById('apiUrl');
 const modelInput = document.getElementById('model');
+const temperatureInput = document.getElementById('temperature');
 const shortcutPopup = document.getElementById('shortcutPopup');
 const shortcutSort = document.getElementById('shortcutSort');
 const autoSortCheckbox = document.getElementById('autoSortNewTabs');
+const answerLanguageInput = document.getElementById('answerLanguage');
 const systemPromptInput = document.getElementById('systemPrompt');
 const singleTabPromptInput = document.getElementById('singleTabPrompt');
 const saveBtn = document.getElementById('saveBtn');
@@ -44,20 +54,31 @@ const statusEl = document.getElementById('status');
 const resetSystemPromptBtn = document.getElementById('resetSystemPrompt');
 const resetSingleTabPromptBtn = document.getElementById('resetSingleTabPrompt');
 
+const isMac = navigator.platform.toUpperCase().includes('MAC');
+const isFirefox = typeof api.runtime.getBrowserInfo === 'function';
+
+function clampTemperature(value, fallback = 0.3) {
+    const parsed = Number(value)
+    if (!Number.isFinite(parsed)) return fallback
+    return Math.min(2, Math.max(0, parsed))
+}
+
 // Load saved settings
 document.addEventListener('DOMContentLoaded', async () => {
-    const settings = await browser.storage.local.get(['apiKey', 'apiUrl', 'model', 'autoSortNewTabs', 'systemPrompt', 'singleTabPrompt']);
+    const settings = await api.storage.local.get(['apiKey', 'apiUrl', 'model', 'temperature', 'autoSortNewTabs', 'answerLanguage', 'systemPrompt', 'singleTabPrompt']);
     if (settings.apiKey) apiKeyInput.value = settings.apiKey;
-    if (settings.apiUrl) apiUrlInput.value = settings.apiUrl;
-    if (settings.model) modelInput.value = settings.model;
+    apiUrlInput.value = settings.apiUrl || DEFAULT_API_URL;
+    modelInput.value = settings.model || DEFAULT_MODEL;
+    temperatureInput.value = String(clampTemperature(settings.temperature, 0.3));
     if (settings.autoSortNewTabs) autoSortCheckbox.checked = true;
+    answerLanguageInput.value = settings.answerLanguage || 'English';
     systemPromptInput.value = settings.systemPrompt || DEFAULT_SYSTEM_PROMPT;
     singleTabPromptInput.value = settings.singleTabPrompt || DEFAULT_SINGLE_TAB_PROMPT;
 
     // Load current shortcuts
-    const commands = await browser.commands.getAll();
+    const commands = await api.commands.getAll();
     for (const cmd of commands) {
-        if (cmd.name === '_execute_browser_action' && cmd.shortcut) {
+        if (cmd.name === '_execute_action' && cmd.shortcut) {
             shortcutPopup.value = cmd.shortcut;
         }
         if (cmd.name === 'sort-tabs-now' && cmd.shortcut) {
@@ -66,17 +87,24 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 });
 
-// Shortcut recording
+// Shortcut recording - only available in Firefox (Chrome uses chrome://extensions/shortcuts)
 function setupShortcutInput(input, commandName) {
+    if (!isFirefox) {
+        input.disabled = true;
+        input.placeholder = 'chrome://extensions/shortcuts';
+        input.title = 'In Chrome: chrome://extensions/shortcuts';
+        return;
+    }
+
     input.addEventListener('focus', () => {
         input.classList.add('recording');
-        input.value = 'Drücke Tastenkombination...';
+        input.value = 'Press shortcut...';
     });
 
     input.addEventListener('blur', async () => {
         input.classList.remove('recording');
         // Restore current shortcut if nothing was set
-        const commands = await browser.commands.getAll();
+        const commands = await api.commands.getAll();
         const cmd = commands.find(c => c.name === commandName);
         if (cmd && cmd.shortcut) {
             input.value = cmd.shortcut;
@@ -90,7 +118,8 @@ function setupShortcutInput(input, commandName) {
 
         // Build shortcut string
         const parts = [];
-        if (e.ctrlKey || e.metaKey) parts.push('Ctrl');
+        if (isMac && e.metaKey) parts.push('Command');
+        if (e.ctrlKey) parts.push('Ctrl');
         if (e.altKey) parts.push('Alt');
         if (e.shiftKey) parts.push('Shift');
 
@@ -98,14 +127,14 @@ function setupShortcutInput(input, commandName) {
         let key = e.key;
         if (key === ' ') key = 'Space';
         if (key.length === 1) key = key.toUpperCase();
-        if (['Control', 'Alt', 'Shift', 'Meta'].includes(key)) return;
+        if (['Control', 'Alt', 'Shift', 'Meta', 'Command'].includes(key)) return;
 
         parts.push(key);
         const shortcut = parts.join('+');
 
         // Try to update the shortcut
         try {
-            await browser.commands.update({
+            await api.commands.update({
                 name: commandName,
                 shortcut: shortcut
             });
@@ -114,22 +143,24 @@ function setupShortcutInput(input, commandName) {
             showStatus();
         } catch (err) {
             console.error('Shortcut error:', err);
-            input.value = 'Ungültig';
+            input.value = 'Invalid';
             setTimeout(() => input.blur(), 1000);
         }
     });
 }
 
-setupShortcutInput(shortcutPopup, '_execute_browser_action');
+setupShortcutInput(shortcutPopup, '_execute_action');
 setupShortcutInput(shortcutSort, 'sort-tabs-now');
 
 // Save settings
 saveBtn.addEventListener('click', async () => {
-    await browser.storage.local.set({
+    await api.storage.local.set({
         apiKey: apiKeyInput.value.trim(),
-        apiUrl: apiUrlInput.value.trim() || 'https://api.openai.com/v1',
-        model: modelInput.value.trim() || 'gpt-4o-mini',
+        apiUrl: apiUrlInput.value.trim() || DEFAULT_API_URL,
+        model: modelInput.value.trim() || DEFAULT_MODEL,
+        temperature: clampTemperature(temperatureInput.value, 0.3),
         autoSortNewTabs: autoSortCheckbox.checked,
+        answerLanguage: answerLanguageInput.value.trim() || 'English',
         systemPrompt: systemPromptInput.value.trim() || DEFAULT_SYSTEM_PROMPT,
         singleTabPrompt: singleTabPromptInput.value.trim() || DEFAULT_SINGLE_TAB_PROMPT
     });
